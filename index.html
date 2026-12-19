@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1311">
+<title>Aletha</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e1311;--panel:#17201b;--line:#26332b;--moss:#7ea38a;--lichen:#cfdcae;--ink:#e4ebe3;--dim:#8a9a8f;--warn:#d9a441}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:'Bricolage Grotesque',system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;background:radial-gradient(120% 60% at 50% 0%,#18231d,var(--bg) 70%)}
+header{display:flex;justify-content:space-between;align-items:center;padding:calc(14px + env(safe-area-inset-top)) 20px 0}
+h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em}
+#state{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:8px}
+#state i{width:8px;height:8px;border-radius:2px;background:var(--dim);transform:rotate(45deg)}
+body.listen #state i{background:var(--lichen);animation:bl 1.1s infinite}
+body.speak #state i{background:var(--warn)}
+body.standby #state i{background:var(--moss)}
+@keyframes bl{50%{opacity:.25}}
+#app{flex:1;display:flex;flex-direction:column;min-height:0}
+#stage{position:relative;width:min(70vw,300px);aspect-ratio:1;margin:18px auto 6px;flex:none}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#mic{position:absolute;left:50%;top:50%;width:44%;aspect-ratio:1;transform:translate(-50%,-50%);border:0;border-radius:38% 62% 55% 45%/48% 42% 58% 52%;background:var(--panel);color:var(--moss);box-shadow:inset 0 0 0 1.5px var(--line);cursor:pointer;display:grid;place-items:center;transition:background .25s,color .25s,border-radius .6s}
+#mic svg{width:42%;height:42%}
+body.listen #mic{background:var(--lichen);color:#19261d;border-radius:50%}
+body.speak #mic{background:var(--warn);color:#2a1d05;border-radius:50%}
+body.standby #mic{color:var(--lichen)}
+#mic:focus-visible,.dk button:focus-visible{outline:2px solid var(--lichen);outline-offset:3px}
+#live{min-height:22px;text-align:center;color:var(--lichen);font-size:15px;padding:0 24px}
+#log{flex:1;overflow-y:auto;padding:8px 20px 12px;display:flex;flex-direction:column;gap:10px;-webkit-mask-image:linear-gradient(transparent,#000 14px)}
+#log p{margin:0;max-width:85%;font-size:15px;line-height:1.4}
+#log .me{align-self:flex-end;color:var(--lichen);text-align:right}
+#log .ai{align-self:flex-start;color:var(--ink);border-left:2px solid var(--moss);padding-left:10px}
+#log .empty{align-self:center;color:var(--dim);margin:auto;border:0;padding:0}
+#log a{color:var(--warn);font-weight:600}
+.dk{display:flex;justify-content:space-around;align-items:flex-end;padding:10px 12px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#0b100d}
+.dk button{background:none;border:0;color:var(--dim);font:inherit;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;padding:0}
+.dk b{width:48px;height:48px;display:grid;place-items:center;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);transition:.2s;border-radius:16px 16px 16px 6px}
+.dk button:nth-child(2) b{border-radius:50%}
+.dk button:nth-child(3) b{border-radius:6px 16px 16px 16px}
+.dk button:nth-child(4) b{border-radius:16px 6px 16px 16px}
+.dk button:nth-child(5) b{border-radius:16px 16px 6px 16px}
+.dk button.on b{background:var(--lichen);color:#19261d}
+.dk button:active b{transform:scale(.92)}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.dk svg{width:22px;height:22px}
+.sheet{position:fixed;inset:0;background:rgba(8,12,10,.96);z-index:9;display:none;flex-direction:column;padding:calc(16px + env(safe-area-inset-top)) 20px 20px}
+.sheet.on{display:flex}
+.sheet h2{margin:0 0 12px;font-size:20px}
+.sheet .x{position:absolute;right:16px;top:calc(14px + env(safe-area-inset-top));background:var(--panel);color:var(--ink);border:0;border-radius:10px;padding:8px 14px;font:inherit}
+#nl{overflow:auto;display:flex;flex-direction:column;gap:10px}
+.nt{background:var(--panel);border-radius:4px 14px 14px 14px;padding:12px 14px;display:flex;justify-content:space-between;gap:12px;line-height:1.4}
+.nt button{background:none;border:0;color:var(--dim);font:inherit}
+#cam video,#cam img{width:100%;max-height:70dvh;object-fit:contain;border-radius:14px;background:#000}
+#cd{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:110px;font-weight:800;color:var(--lichen)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Aletha</h1><div id="state"><i></i><span id="st">Mati</span></div></header>
+<div id="app">
+ <div id="stage">
+  <canvas id="cv"></canvas>
+  <button id="mic" aria-label="Mikrofon"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
+ </div>
+ <div id="live"></div>
+ <div id="log"><p class="empty">Ketuk mikrofon sekali, lalu bicara.</p></div>
+</div>
+<nav class="dk">
+ <button id="b-torch"><b><svg viewBox="0 0 24 24"><path d="M9 3h6l1 5H8zM9.5 8v13h5V8M12 11.5v3"/></svg></b>Senter</button>
+ <button id="b-cam"><b><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg></b>Foto</button>
+ <button id="b-note"><b><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg></b>Catatan</button>
+ <button id="b-play"><b><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></svg></b>Putar</button>
+ <button id="b-pop"><b><svg viewBox="0 0 24 24"><path d="M13 4h7v7M20 4l-9 9M18 14v6H4V6h6"/></svg></b>Melayang</button>
+</nav>
+<div class="sheet" id="notes"><button class="x" data-close>Tutup</button><h2>Catatan</h2><div id="nl"></div></div>
+<div class="sheet" id="cam"><button class="x" data-close>Tutup</button><h2>Kamera</h2><div style="position:relative"><video id="v" playsinline muted></video><div id="cd"></div><img id="shot" hidden alt="Hasil foto"></div></div>
+
+<script>
+const $=s=>document.querySelector(s),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const WAKE=/\b(hello|helo|hallo|halo|hai|hi|aletha|aleta|alita)\b/;
+let rec,on=false,active=false,speaking=false,pending=null,dictate=false,lastWake=0,bump=0,lv=0;
+let tStream=null,cStream=null,notes=[],wl=null;
+try{notes=JSON.parse(localStorage.getItem('aletha-notes')||'[]')}catch(e){}
+
+/* ---------- UI ---------- */
+function setState(){
+  const k=speaking?'speak':!on?'':active?'listen':'standby';
+  document.body.className=k;
+  $('#st').textContent=speaking?'Berbicara':!on?'Mati':active?'Mendengarkan':'Siaga, ucapkan hello';
+}
+function addLog(cls,html){
+  const l=$('#log');l.querySelector('.empty')?.remove();
+  const p=document.createElement('p');p.className=cls;p.innerHTML=html;l.append(p);
+  while(l.children.length>40)l.firstChild.remove();l.scrollTop=l.scrollHeight;
+}
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function say(t){addLog('ai',esc(t));speak(t)}
+function beep(f=660){try{const a=beep.c||(beep.c=new AudioContext()),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.18);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.2)}catch(e){}}
+
+/* ---------- Suara keluar ---------- */
+function speak(t){
+  if(!('speechSynthesis' in window))return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);u.lang='id-ID';u.rate=1.05;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('id'));if(v)u.voice=v;
+  speaking=true;setState();
+  const done=()=>{setTimeout(()=>{speaking=false;setState()},350)};
+  u.onend=done;u.onerror=done;
+  speechSynthesis.speak(u);
+}
+
+/* ---------- Suara masuk (satu kali ketuk, terus mendengarkan) ---------- */
+function startRec(){
+  if(!SR){say('Browser ini tidak mendukung pengenalan suara. Pakai Chrome atau Edge.');return false}
+  if(!rec){
+    rec=new SR();rec.lang='id-ID';rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
+    rec.onresult=e=>{
+      if(speaking)return;
+      let interim='';
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r=e.results[i],t=r[0].transcript.trim();
+        if(r.isFinal){$('#live').textContent='';if(t)handle(t)}else interim+=t+' ';
+      }
+      if(interim){
+        $('#live').textContent=interim;bump=1;
+        if(!active&&WAKE.test(interim.toLowerCase()))wake();
+      }
+    };
+    rec.onerror=e=>{
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){on=false;active=false;setState();addLog('ai','Izin mikrofon ditolak. Aktifkan di pengaturan browser, lalu ketuk mikrofon lagi.')}
+    };
+    rec.onend=()=>{if(on)setTimeout(()=>{try{rec.start()}catch(e){}},120)};
+  }
+  try{rec.start()}catch(e){}
+  return true;
+}
+async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(on&&!document.hidden)lock()});
+function micToggle(){
+  if(on){on=false;active=false;dictate=false;pending=null;try{rec.stop()}catch(e){}speechSynthesis.cancel();speaking=false;setState();return}
+  if(!startRec())return;
+  on=true;active=true;beep();lock();setState();
+}
+function wake(){
+  if(Date.now()-lastWake<4000)return;
+  lastWake=Date.now();active=true;beep(760);say('Hello tuan');
+}
+
+/* ---------- Pembuka tautan ---------- */
+function openUrl(u,label){
+  const w=window.open(u,'_blank');
+  if(!w)addLog('ai',`${esc(label)}: <a href="${u}" target="_blank" rel="noopener">ketuk untuk membuka</a>`);
+}
+const APPS={whatsapp:'https://wa.me/',youtube:'https://www.youtube.com',instagram:'https://www.instagram.com',tiktok:'https://www.tiktok.com',spotify:'https://open.spotify.com',gmail:'https://mail.google.com',maps:'https://maps.google.com',peta:'https://maps.google.com',google:'https://www.google.com',facebook:'https://www.facebook.com',telegram:'https://t.me',twitter:'https://x.com',playstore:'https://play.google.com',chrome:'https://www.google.com',kalender:'https://calendar.google.com',drive:'https://drive.google.com'};
+
+/* ---------- Senter ---------- */
+async function torch(state,silent){
+  if(!state){
+    if(tStream){tStream.getTracks().forEach(t=>t.stop());tStream=null}
+    $('#b-torch').classList.remove('on');if(!silent)say('Senter mati');return;
+  }
+  if(tStream)return say('Senter sudah menyala');
+  try{
+    tStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    await tStream.getVideoTracks()[0].applyConstraints({advanced:[{torch:true}]});
+    $('#b-torch').classList.add('on');say('Senter menyala');
+  }catch(e){torch(false,true);say('Senter tidak bisa dinyalakan dari browser ini. Coba Chrome di Android.')}
+}
+
+/* ---------- Kamera & foto otomatis ---------- */
+async function photo(facing='environment'){
+  await torch(false,true);
+  try{cStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing}})}
+  catch(e){return say('Izin kamera ditolak atau kamera tidak tersedia.')}
+  const v=$('#v');v.srcObject=cStream;$('#shot').hidden=true;v.hidden=false;$('#cam').classList.add('on');
+  await v.play();say('Siap, foto dalam tiga detik');
+  for(let n=3;n>0;n--){$('#cd').textContent=n;await wait(1000)}
+  $('#cd').textContent='';
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+  const url=c.toDataURL('image/jpeg',.92);
+  closeCam(true);
+  $('#shot').src=url;$('#shot').hidden=false;v.hidden=true;
+  const a=document.createElement('a');a.href=url;a.download='aletha-'+Date.now()+'.jpg';a.click();
+  beep(880);say('Foto sudah diambil dan disimpan');
+}
+function closeCam(keepSheet){
+  if(cStream){cStream.getTracks().forEach(t=>t.stop());cStream=null}
+  if(!keepSheet)$('#cam').classList.remove('on');
+}
+
+/* ---------- Catatan ---------- */
+function saveNotes(){try{localStorage.setItem('aletha-notes',JSON.stringify(notes))}catch(e){}renderNotes()}
+function renderNotes(){
+  $('#nl').innerHTML=notes.length?'':'<p style="color:var(--dim)">Belum ada catatan.</p>';
+  notes.forEach((n,i)=>{
+    const d=document.createElement('div');d.className='nt';
+    d.innerHTML=`<span>${esc(n)}</span>`;
+    const b=document.createElement('button');b.textContent='Hapus';b.onclick=()=>{notes.splice(i,1);saveNotes()};
+    d.append(b);$('#nl').append(d);
+  });
+}
+function addNote(t){notes.unshift(t);saveNotes()}
+
+/* ---------- Otak perintah ---------- */
+function handle(raw){
+  let t=raw.toLowerCase().replace(/[.,!?]/g,'').trim();
+  addLog('me',esc(raw));
+  if(!active){if(WAKE.test(t))wake();return}
+  if(pending){const f=pending;pending=null;return f(t)}
+  if(dictate){
+    if(/^(selesai|sudah|stop catatan|tutup catatan)/.test(t)){dictate=false;return say('Catatan disimpan')}
+    addNote(raw);return beep(520);
+  }
+  t=t.replace(/\b(aletha|aleta|alita|tolong|dong|ya|please)\b/g,'').replace(/\s+/g,' ').trim();
+  let m;
+  if(/^(hello|helo|halo|hallo|hai|hi)\b/.test(t))return say('Hello tuan');
+  if(/(standby|siaga|tidur|istirahat)/.test(t)){active=false;setState();return speak('Siap tuan, aku siaga. Ucapkan hello kalau butuh aku.')}
+  if(/(matikan|tutup|mati).*(senter|lampu)|senter mati/.test(t))return torch(false);
+  if(/(senter|lampu blitz|flash)/.test(t))return torch(true);
+  if(/(matikan|tutup).*kamera/.test(t)){closeCam();return say('Kamera ditutup')}
+  if(/(selfie|kamera depan)/.test(t))return photo('user');
+  if(/(foto|kamera|jepret|potret)/.test(t))return photo('environment');
+  if(/(baca|lihat|buka|tampilkan).*catatan/.test(t)){$('#notes').classList.add('on');renderNotes();return say(notes.length?`Kamu punya ${notes.length} catatan. Yang terbaru: ${notes[0]}`:'Belum ada catatan.')}
+  if(/hapus.*catatan/.test(t)){notes=[];saveNotes();return say('Semua catatan dihapus')}
+  if((m=t.match(/^(?:catat|tulis|buat catatan|catatan|notes?|memo)\s*(?:bahwa|tentang|:)?\s*(.+)$/))){addNote(m[1]);return say('Dicatat: '+m[1])}
+  if(/^(catat|tulis|buat catatan|catatan|notes?|memo|mulai catatan|mulai mengetik)$/.test(t)){dictate=true;return say('Aku dengarkan. Ucapkan selesai kalau sudah.')}
+  if((m=t.match(/(?:putar|putarkan|mainkan|setel|play)\s+(.+)/))){
+    const isVid=/video|youtube/.test(m[1]),q=m[1].replace(/\b(video|musik|lagu|di youtube|youtube)\b/g,'').trim()||m[1];
+    say(`Memutar ${q}`);
+    return openUrl(isVid?'https://www.youtube.com/results?search_query='+encodeURIComponent(q):'https://music.youtube.com/search?q='+encodeURIComponent(q),'Pemutar');
+  }
+  if(/^(musik|lagu|video)$/.test(t)){pending=x=>handle('putar '+(t==='video'?'video ':'')+x);return say('Mau putar apa?')}
+  if((m=t.match(/(\d+)\s*(detik|menit|jam)/))&&/(timer|alarm|ingatkan|hitung mundur)/.test(t)){
+    const n=+m[1],ms=n*(m[2]==='detik'?1:m[2]==='menit'?60:3600)*1000;
+    setTimeout(()=>{beep(900);say('Timer '+m[0]+' selesai')},ms);return say('Timer '+m[0]+' dimulai');
+  }
+  if((m=t.match(/(?:hitung|berapa)\s+(.+)/))){
+    const e=m[1].replace(/tambah|ditambah|plus/g,'+').replace(/kurang|dikurang|minus/g,'-').replace(/kali|dikali|x/g,'*').replace(/bagi|dibagi/g,'/').replace(/koma/g,'.').replace(/sama dengan/g,'');
+    if(/^[\d+\-*/(). ]+$/.test(e)){try{return say('Hasilnya '+(+Function('return '+e)().toFixed(4)))}catch(x){}}
+  }
+  if(/(jam berapa|waktu)/.test(t))return say('Sekarang jam '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}));
+  if(/(tanggal|hari apa|hari ini)/.test(t))return say(new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
+  if(/baterai/.test(t)){return navigator.getBattery?navigator.getBattery().then(b=>say(`Baterai ${Math.round(b.level*100)} persen${b.charging?', sedang mengisi':''}`)):say('Info baterai tidak tersedia di browser ini')}
+  if((m=t.match(/(?:telepon|hubungi|panggil)\s+([\d\s+]+)/))){const n=m[1].replace(/\s/g,'');say('Menelepon '+n);return openUrl('tel:'+n,'Telepon')}
+  if((m=t.match(/(?:kirim whatsapp|wa|whatsapp)\s+(?:ke\s+)?(\d[\d\s]+)/))){let n=m[1].replace(/\s/g,'').replace(/^0/,'62');say('Membuka WhatsApp');return openUrl('https://wa.me/'+n,'WhatsApp')}
+  if((m=t.match(/(?:cari|carikan|googling|search)\s+(.+)/))){say('Mencari '+m[1]);return openUrl('https://www.google.com/search?q='+encodeURIComponent(m[1]),'Pencarian')}
+  if((m=t.match(/(?:navigasi|arahkan|rute|petunjuk arah)\s*(?:ke)?\s+(.+)/))){say('Membuka peta ke '+m[1]);return openUrl('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(m[1]),'Peta')}
+  if((m=t.match(/(?:buka|jalankan|luncurkan|open)\s+(.+)/))){
+    const k=Object.keys(APPS).find(k=>m[1].includes(k));
+    if(k){say('Membuka '+k);return openUrl(APPS[k],k)}
+    say('Aku carikan '+m[1]);return openUrl('https://www.google.com/search?q='+encodeURIComponent(m[1]),'Pencarian');
+  }
+  if(/(siapa kamu|namamu|kenalkan)/.test(t))return say('Aku Aletha, asisten suaramu.');
+  if(/apa kabar/.test(t))return say('Baik tuan, siap membantu.');
+  if(/(terima kasih|makasih|thanks)/.test(t))return say('Sama-sama tuan.');
+  if(/(selamat pagi|selamat siang|selamat sore|selamat malam)/.test(t))return say(raw.charAt(0).toUpperCase()+raw.slice(1)+' tuan.');
+  say(`Aku dengar kamu bilang: ${raw}. Katakan cari di depannya kalau mau aku telusuri.`);
+}
+
+/* ---------- Jendela melayang ---------- */
+async function pop(){
+  if(!window.documentPictureInPicture)return say('Jendela melayang butuh Chrome atau Edge versi komputer. Di HP, pasang halaman ini lewat menu Tambahkan ke layar utama.');
+  try{
+    const w=await documentPictureInPicture.requestWindow({width:280,height:340});
+    document.querySelectorAll('style').forEach(s=>w.document.head.append(s.cloneNode(true)));
+    w.document.body.className=document.body.className;
+    const st=$('#stage'),live=$('#live');
+    w.document.body.style.cssText='display:flex;flex-direction:column;justify-content:center;background:#0e1311';
+    w.document.body.append(st,live);
+    new MutationObserver(()=>w.document.body.className=document.body.className).observe(document.body,{attributes:true});
+    w.addEventListener('pagehide',()=>{$('#app').prepend(live);$('#app').prepend(st)});
+    say('Jendela melayang aktif. Tetap bisa dipakai di atas aplikasi lain.');
+  }catch(e){say('Jendela melayang tidak bisa dibuka.')}
+}
+
+/* ---------- Visual cincin ---------- */
+const cv=$('#cv'),cx=cv.getContext('2d');
+function frame(t){
+  const s=cv.clientWidth*devicePixelRatio;if(!s){return requestAnimationFrame(frame)}
+  if(cv.width!==s){cv.width=cv.height=s}
+  cx.clearRect(0,0,s,s);cx.save();cx.translate(s/2,s/2);
+  const target=speaking?.85:!on?.04:active?.3+bump*.7:.1;lv+=(target-lv)*.14;bump*=.9;
+  const N=72,r0=s*.31;
+  cx.lineWidth=s*.009;cx.lineCap='round';
+  cx.strokeStyle=speaking?'#d9a441':active&&on?'#cfdcae':'#7ea38a';cx.globalAlpha=on?1:.45;
+  for(let i=0;i<N;i++){
+    const a=i/N*Math.PI*2-Math.PI/2,n=Math.sin(i*.9+t*.005)*Math.sin(i*.37-t*.003),len=s*(.018+.075*lv*(.5+.5*n));
+    cx.beginPath();cx.moveTo(Math.cos(a)*r0,Math.sin(a)*r0);cx.lineTo(Math.cos(a)*(r0+len),Math.sin(a)*(r0+len));cx.stroke();
+  }
+  cx.restore();requestAnimationFrame(frame);
+}
+
+/* ---------- Pasang ---------- */
+$('#mic').onclick=micToggle;
+$('#b-torch').onclick=()=>torch(!tStream);
+$('#b-cam').onclick=()=>{if(!active){active=true;if(!on){on=true;startRec()}setState()}photo()};
+$('#b-note').onclick=()=>{renderNotes();$('#notes').classList.add('on')};
+$('#b-play').onclick=()=>{if(!on)micToggle();pending=x=>handle('putar '+x);say('Mau putar apa?')};
+$('#b-pop').onclick=pop;
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{b.parentElement.classList.remove('on');closeCam()});
+if('speechSynthesis' in window)speechSynthesis.getVoices();
+renderNotes();setState();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
