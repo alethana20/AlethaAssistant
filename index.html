@@ -59,7 +59,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-l
 </style>
 </head>
 <body>
-<header><h1>Aletha</h1><div id="state"><i></i><span id="st">Mati</span></div></header>
+<header><h1>Aletha</h1><button id="vc" style="background:var(--panel);color:var(--dim);border:0;border-radius:10px;padding:6px 12px;font:inherit;font-size:12px">Ganti suara</button><div id="state"><i></i><span id="st">Mati</span></div></header>
 <div id="app">
  <div id="stage">
   <canvas id="cv"></canvas>
@@ -102,15 +102,18 @@ function say(t){addLog('ai',esc(t));speak(t)}
 function beep(f=660){try{const a=beep.c||(beep.c=new AudioContext()),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.18);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.2)}catch(e){}}
 
 /* ---------- Suara keluar ---------- */
+let voiceIdx=0;try{voiceIdx=+localStorage.getItem('aletha-voice')||0}catch(e){}
+function voices(){
+  const pref=/(natural|aria|damayanti|gadis|siri|samsung|female|wanita)/i,g=/google/i;
+  return speechSynthesis.getVoices().filter(v=>/^(id|ms)/i.test(v.lang)).sort((a,b)=>(pref.test(b.name)-pref.test(a.name))||(g.test(a.name)-g.test(b.name)));
+}
 function speak(t){
   if(!('speechSynthesis' in window))return;
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(t);u.lang='id-ID';u.rate=1.05;
-  const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('id'));if(v)u.voice=v;
+  const u=new SpeechSynthesisUtterance(t),vs=voices(),v=vs.length?vs[voiceIdx%vs.length]:null;
+  u.lang='id-ID';u.rate=.96;u.pitch=1.08;if(v){u.voice=v;u.lang=v.lang}
   speaking=true;setState();
-  const done=()=>{setTimeout(()=>{speaking=false;setState()},350)};
-  u.onend=done;u.onerror=done;
-  speechSynthesis.speak(u);
+  const done=()=>setTimeout(()=>{if(!speechSynthesis.speaking&&!speechSynthesis.pending){speaking=false;setState()}},350);
+  u.onend=done;u.onerror=done;speechSynthesis.speak(u);
 }
 
 /* ---------- Suara masuk (satu kali ketuk, terus mendengarkan) ---------- */
@@ -141,6 +144,7 @@ function startRec(){
 async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(on&&!document.hidden)lock()});
 function micToggle(){
+  if(on&&!active){active=true;beep();setState();return}
   if(on){on=false;active=false;dictate=false;pending=null;try{rec.stop()}catch(e){}speechSynthesis.cancel();speaking=false;setState();return}
   if(!startRec())return;
   on=true;active=true;beep();lock();setState();
@@ -152,10 +156,21 @@ function wake(){
 
 /* ---------- Pembuka tautan ---------- */
 function openUrl(u,label){
+  const native=/^(intent|spotify):/.test(u);
+  if(native){location.href=u;addLog('ai',`${esc(label)}: <a href="${u}">ketuk jika belum terbuka</a>`);return}
   const w=window.open(u,'_blank');
   if(!w)addLog('ai',`${esc(label)}: <a href="${u}" target="_blank" rel="noopener">ketuk untuk membuka</a>`);
 }
-const APPS={whatsapp:'https://wa.me/',youtube:'https://www.youtube.com',instagram:'https://www.instagram.com',tiktok:'https://www.tiktok.com',spotify:'https://open.spotify.com',gmail:'https://mail.google.com',maps:'https://maps.google.com',peta:'https://maps.google.com',google:'https://www.google.com',facebook:'https://www.facebook.com',telegram:'https://t.me',twitter:'https://x.com',playstore:'https://play.google.com',chrome:'https://www.google.com',kalender:'https://calendar.google.com',drive:'https://drive.google.com'};
+const AND=/Android/i.test(navigator.userAgent),IOS=/iPhone|iPad/i.test(navigator.userAgent);
+function intent(pkg,path,web,scheme='https'){return `intent://${path}#Intent;scheme=${scheme};package=${pkg};S.browser_fallback_url=${encodeURIComponent(web)};end`}
+function launch(k){const[p,web]=APPS[k];openUrl(AND?intent(p,'','https://play.google.com/store/apps/details?id='+p):web,k)}
+function spot(q){const e=encodeURIComponent(q),web='https://open.spotify.com/search/'+e;openUrl(AND?intent('com.spotify.music','search/'+e,web,'spotify'):IOS?'spotify:search:'+e:web,'Spotify')}
+async function ytFirst(q){
+  try{const c=new AbortController();setTimeout(()=>c.abort(),3500);
+    const r=await fetch('https://pipedapi.kavin.rocks/search?q='+encodeURIComponent(q)+'&filter=videos',{signal:c.signal});
+    const u=(await r.json()).items?.[0]?.url;return u?u.split('v=')[1]:null}catch(e){return null}
+}
+const APPS={whatsapp:['com.whatsapp','https://wa.me/'],youtube:['com.google.android.youtube','https://www.youtube.com'],instagram:['com.instagram.android','https://www.instagram.com'],tiktok:['com.zhiliaoapp.musically','https://www.tiktok.com'],spotify:['com.spotify.music','https://open.spotify.com'],gmail:['com.google.android.gm','https://mail.google.com'],maps:['com.google.android.apps.maps','https://maps.google.com'],peta:['com.google.android.apps.maps','https://maps.google.com'],chrome:['com.android.chrome','https://www.google.com'],google:['com.google.android.googlequicksearchbox','https://www.google.com'],facebook:['com.facebook.katana','https://www.facebook.com'],telegram:['org.telegram.messenger','https://t.me'],twitter:['com.twitter.android','https://x.com'],netflix:['com.netflix.mediaclient','https://www.netflix.com'],playstore:['com.android.vending','https://play.google.com'],shopee:['com.shopee.id','https://shopee.co.id'],tokopedia:['com.tokopedia.tkpd','https://www.tokopedia.com'],gojek:['com.gojek.app','https://www.gojek.com'],grab:['com.grabtaxi.passenger','https://www.grab.com'],line:['jp.naver.line.android','https://line.me'],dana:['id.dana','https://dana.id'],drive:['com.google.android.apps.docs','https://drive.google.com'],foto:['com.google.android.apps.photos','https://photos.google.com'],kalender:['com.google.android.calendar','https://calendar.google.com']};
 
 /* ---------- Senter ---------- */
 async function torch(state,silent){
@@ -206,7 +221,7 @@ function renderNotes(){
 function addNote(t){notes.unshift(t);saveNotes()}
 
 /* ---------- Otak perintah ---------- */
-function handle(raw){
+async function handle(raw){
   let t=raw.toLowerCase().replace(/[.,!?]/g,'').trim();
   addLog('me',esc(raw));
   if(!active){if(WAKE.test(t))wake();return}
@@ -216,6 +231,10 @@ function handle(raw){
     addNote(raw);return beep(520);
   }
   t=t.replace(/\b(aletha|aleta|alita|tolong|dong|ya|please)\b/g,'').replace(/\s+/g,' ').trim();
+  const parts=t.split(/\s+(?:lalu|kemudian|terus|setelah itu)\s+/);
+  for(const p of parts)await run(p,raw);
+}
+async function run(t,raw){
   let m;
   if(/^(hello|helo|halo|hallo|hai|hi)\b/.test(t))return say('Hello tuan');
   if(/(standby|siaga|tidur|istirahat)/.test(t)){active=false;setState();return speak('Siap tuan, aku siaga. Ucapkan hello kalau butuh aku.')}
@@ -228,10 +247,11 @@ function handle(raw){
   if(/hapus.*catatan/.test(t)){notes=[];saveNotes();return say('Semua catatan dihapus')}
   if((m=t.match(/^(?:catat|tulis|buat catatan|catatan|notes?|memo)\s*(?:bahwa|tentang|:)?\s*(.+)$/))){addNote(m[1]);return say('Dicatat: '+m[1])}
   if(/^(catat|tulis|buat catatan|catatan|notes?|memo|mulai catatan|mulai mengetik)$/.test(t)){dictate=true;return say('Aku dengarkan. Ucapkan selesai kalau sudah.')}
-  if((m=t.match(/(?:putar|putarkan|mainkan|setel|play)\s+(.+)/))){
-    const isVid=/video|youtube/.test(m[1]),q=m[1].replace(/\b(video|musik|lagu|di youtube|youtube)\b/g,'').trim()||m[1];
-    say(`Memutar ${q}`);
-    return openUrl(isVid?'https://www.youtube.com/results?search_query='+encodeURIComponent(q):'https://music.youtube.com/search?q='+encodeURIComponent(q),'Pemutar');
+  if((m=t.match(/spotify.*?(?:cari(?:kan)?|putar(?:kan)?|mainkan|setel)\s+(?:lagu\s+)?(.+)/))){say('Membuka Spotify dan mencari '+m[1]);return spot(m[1])}
+  if((m=t.match(/(?:putar|putarkan|mainkan|setel|play|cari(?:kan)?\s+(?:lagu|video))\s+(.+)/))||(m=t.match(/youtube.*?(?:cari(?:kan)?|putar(?:kan)?)\s+(?:video\s+)?(.+)/))){
+    const q=m[1].replace(/\b(video|musik|lagu|di youtube|youtube|di spotify|spotify)\b/g,'').trim()||m[1];
+    say('Mencari dan memutar '+q);const id=await ytFirst(q);
+    return openUrl(id?'https://www.youtube.com/watch?v='+id:'https://www.youtube.com/results?search_query='+encodeURIComponent(q),'YouTube');
   }
   if(/^(musik|lagu|video)$/.test(t)){pending=x=>handle('putar '+(t==='video'?'video ':'')+x);return say('Mau putar apa?')}
   if((m=t.match(/(\d+)\s*(detik|menit|jam)/))&&/(timer|alarm|ingatkan|hitung mundur)/.test(t)){
@@ -249,10 +269,10 @@ function handle(raw){
   if((m=t.match(/(?:kirim whatsapp|wa|whatsapp)\s+(?:ke\s+)?(\d[\d\s]+)/))){let n=m[1].replace(/\s/g,'').replace(/^0/,'62');say('Membuka WhatsApp');return openUrl('https://wa.me/'+n,'WhatsApp')}
   if((m=t.match(/(?:cari|carikan|googling|search)\s+(.+)/))){say('Mencari '+m[1]);return openUrl('https://www.google.com/search?q='+encodeURIComponent(m[1]),'Pencarian')}
   if((m=t.match(/(?:navigasi|arahkan|rute|petunjuk arah)\s*(?:ke)?\s+(.+)/))){say('Membuka peta ke '+m[1]);return openUrl('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(m[1]),'Peta')}
-  if((m=t.match(/(?:buka|jalankan|luncurkan|open)\s+(.+)/))){
-    const k=Object.keys(APPS).find(k=>m[1].includes(k));
-    if(k){say('Membuka '+k);return openUrl(APPS[k],k)}
-    say('Aku carikan '+m[1]);return openUrl('https://www.google.com/search?q='+encodeURIComponent(m[1]),'Pencarian');
+  if((m=t.match(/(?:buka|jalankan|luncurkan|open|aktifkan)\s+(?:aplikasi\s+)?(.+)/))){
+    const n=m[1].trim(),k=Object.keys(APPS).find(k=>n.includes(k));
+    if(k){say('Membuka '+k);return launch(k)}
+    say('Aku belum kenal aplikasi '+n+'. Kucarikan di Play Store.');return openUrl('https://play.google.com/store/search?q='+encodeURIComponent(n)+'&c=apps','Play Store');
   }
   if(/(siapa kamu|namamu|kenalkan)/.test(t))return say('Aku Aletha, asisten suaramu.');
   if(/apa kabar/.test(t))return say('Baik tuan, siap membantu.');
@@ -303,6 +323,11 @@ $('#b-play').onclick=()=>{if(!on)micToggle();pending=x=>handle('putar '+x);say('
 $('#b-pop').onclick=pop;
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{b.parentElement.classList.remove('on');closeCam()});
 if('speechSynthesis' in window)speechSynthesis.getVoices();
+function auto(){if(on||!SR)return;startRec();on=true;active=false;lock();setState()}
+try{auto()}catch(e){}
+addEventListener('pointerdown',()=>auto(),{once:true});
+$('#vc').onclick=()=>{const vs=voices();if(!vs.length)return say('Belum ada suara tambahan di perangkat ini');voiceIdx=(voiceIdx+1)%vs.length;try{localStorage.setItem('aletha-voice',voiceIdx)}catch(e){}addLog('ai','Suara: '+esc(vs[voiceIdx].name));speak('Halo tuan, ini suaraku.')};
+if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>{};
 renderNotes();setState();requestAnimationFrame(frame);
 </script>
 </body>
